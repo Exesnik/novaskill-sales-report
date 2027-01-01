@@ -28,7 +28,7 @@ function doPost(e) {
       ? (msg.from.username ? '@' + msg.from.username : (msg.from.first_name || ''))
       : '';
 
-    if (text === '/start') {
+    if (text.startsWith('/start')) {
       sendMessage(
         chatId,
         'Привет! Отправь мне любой email, и я сохраню его в Google Таблицу на лист «Задача 2».'
@@ -36,23 +36,30 @@ function doPost(e) {
       return ContentService.createTextOutput('OK');
     }
 
-    // Находим email как при прямом вводе, так и внутри короткой фразы
-    const match = text.match(/[^\s@<>,;"']+@[^\s@<>,;"']+\.[^\s@<>,;"']+/);
+    // Находим email как при прямом вводе, так и внутри короткой фразы (без хвостовой пунктуации)
+    const match = text.match(/[A-Za-z0-9][A-Za-z0-9._%+-]*@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/);
     if (!match) {
       sendMessage(chatId, 'Не нашёл email в сообщении. Пришли адрес в формате name@example.com');
       return ContentService.createTextOutput('OK');
     }
     const email = match[0];
+    const safeUser = /^[=+\-@]/.test(user) ? "'" + user : user;
 
-    const ss = SpreadsheetApp.getActiveSpreadsheet();
-    let sheet = ss.getSheetByName(SHEET_NAME);
-    if (!sheet) {
-      sheet = ss.insertSheet(SHEET_NAME);
+    const lock = LockService.getScriptLock();
+    lock.waitLock(10000);
+    try {
+      const ss = SpreadsheetApp.getActiveSpreadsheet();
+      let sheet = ss.getSheetByName(SHEET_NAME);
+      if (!sheet) {
+        sheet = ss.insertSheet(SHEET_NAME);
+      }
+      if (sheet.getLastRow() === 0) {
+        sheet.appendRow(['Дата и время', 'Email', 'От кого (Telegram)', 'Chat ID']);
+      }
+      sheet.appendRow([new Date(), email, safeUser, String(chatId)]);
+    } finally {
+      lock.releaseLock();
     }
-    if (sheet.getLastRow() === 0) {
-      sheet.appendRow(['Дата и время', 'Email', 'От кого (Telegram)', 'Chat ID']);
-    }
-    sheet.appendRow([new Date(), email, user, String(chatId)]);
     sendMessage(chatId, 'Сохранил ' + email + ' в таблицу (лист «Задача 2»).');
   } catch (err) {
     console.error(err);
@@ -70,6 +77,9 @@ function sendMessage(chatId, text) {
 }
 
 function setWebhook() {
+  if (BOT_TOKEN.includes('PASTE_') || WEB_APP_URL.includes('PASTE_')) {
+    throw new Error('Заполните BOT_TOKEN и WEB_APP_URL перед вызовом setWebhook().');
+  }
   const res = UrlFetchApp.fetch(
     'https://api.telegram.org/bot' + BOT_TOKEN + '/setWebhook?url=' + encodeURIComponent(WEB_APP_URL),
     { muteHttpExceptions: true }
