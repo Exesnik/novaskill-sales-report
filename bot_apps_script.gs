@@ -21,14 +21,12 @@ function doPost(e) {
 
     // Защита от повторной доставки одного и того же сообщения от Telegram
     if (update.update_id !== undefined) {
-      const cache = CacheService.getScriptLock ? CacheService.getScriptCache() : null;
+      const cache = CacheService.getScriptCache();
       const key = 'tg_upd_' + update.update_id;
-      if (cache) {
-        if (cache.get(key)) {
-          return HtmlService.createHtmlOutput('OK');
-        }
-        cache.put(key, '1', 21600);
+      if (cache.get(key)) {
+        return HtmlService.createHtmlOutput('OK');
       }
+      cache.put(key, '1', 21600);
     }
 
     const msg = update.message || update.edited_message;
