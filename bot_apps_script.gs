@@ -2,25 +2,24 @@
 // 1. Вставьте свой токен от @BotFather в BOT_TOKEN.
 // 2. Разверните как Web App (Выполнять от имени: Я, У кого есть доступ: Все).
 // 3. Подставьте полученный Web App URL в WEB_APP_URL, сохраните и один раз запустите setWebhook().
+// Важно: в doPost используется return (без ContentService), чтобы Google отдавал прямой HTTP 200 вместо 302.
 
 const BOT_TOKEN = 'PASTE_TELEGRAM_BOT_TOKEN_HERE';
 const SHEET_NAME = 'Задача 2';
 const WEB_APP_URL = 'PASTE_DEPLOYED_WEB_APP_URL_HERE';
 
 function doGet() {
-  return ContentService
-    .createTextOutput('OK: Telegram webhook for "' + SHEET_NAME + '" is running.')
-    .setMimeType(ContentService.MimeType.TEXT);
+  return HtmlService.createHtmlOutput('OK: Telegram webhook for "' + SHEET_NAME + '" is running.');
 }
 
 function doPost(e) {
   try {
     if (!e || !e.postData || !e.postData.contents) {
-      return ContentService.createTextOutput('OK');
+      return;
     }
     const update = JSON.parse(e.postData.contents);
     const msg = update.message || update.edited_message;
-    if (!msg || !msg.text) return ContentService.createTextOutput('OK');
+    if (!msg || !msg.text) return;
 
     const chatId = msg.chat.id;
     const text = msg.text.trim();
@@ -33,14 +32,14 @@ function doPost(e) {
         chatId,
         'Привет! Отправь мне любой email, и я сохраню его в Google Таблицу на лист «Задача 2».'
       );
-      return ContentService.createTextOutput('OK');
+      return;
     }
 
     // Находим email как при прямом вводе, так и внутри короткой фразы (без хвостовой пунктуации)
     const match = text.match(/[A-Za-z0-9][A-Za-z0-9._%+-]*@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/);
     if (!match) {
       sendMessage(chatId, 'Не нашёл email в сообщении. Пришли адрес в формате name@example.com');
-      return ContentService.createTextOutput('OK');
+      return;
     }
     const email = match[0];
     const safeUser = /^[=+\-@]/.test(user) ? "'" + user : user;
@@ -64,7 +63,7 @@ function doPost(e) {
   } catch (err) {
     console.error(err);
   }
-  return ContentService.createTextOutput('OK');
+  return;
 }
 
 function sendMessage(chatId, text) {
@@ -80,10 +79,10 @@ function setWebhook() {
   if (BOT_TOKEN.includes('PASTE_') || WEB_APP_URL.includes('PASTE_')) {
     throw new Error('Заполните BOT_TOKEN и WEB_APP_URL перед вызовом setWebhook().');
   }
-  const res = UrlFetchApp.fetch(
-    'https://api.telegram.org/bot' + BOT_TOKEN + '/setWebhook?url=' + encodeURIComponent(WEB_APP_URL),
-    { muteHttpExceptions: true }
-  );
+  const url = 'https://api.telegram.org/bot' + BOT_TOKEN
+    + '/setWebhook?url=' + encodeURIComponent(WEB_APP_URL)
+    + '&drop_pending_updates=true';
+  const res = UrlFetchApp.fetch(url, { muteHttpExceptions: true });
   Logger.log(res.getContentText());
 }
 
