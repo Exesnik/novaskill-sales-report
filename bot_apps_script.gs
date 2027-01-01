@@ -1,41 +1,59 @@
 // Задача №2 для Google Apps Script (привязать к Google Таблице с листом "Задача 2").
 // 1. Вставьте свой токен от @BotFather в BOT_TOKEN.
-// 2. Разверните как Web App (Execute as: Me, Who has access: Anyone).
-// 3. Вызовите один раз setWebhook(), подставив полученный Web App URL.
+// 2. Разверните как Web App (Выполнять от имени: Я, У кого есть доступ: Все).
+// 3. Подставьте полученный Web App URL в WEB_APP_URL, сохраните и один раз запустите setWebhook().
 
 const BOT_TOKEN = 'PASTE_TELEGRAM_BOT_TOKEN_HERE';
 const SHEET_NAME = 'Задача 2';
 const WEB_APP_URL = 'PASTE_DEPLOYED_WEB_APP_URL_HERE';
 
+function doGet() {
+  return ContentService
+    .createTextOutput('OK: Telegram webhook for "' + SHEET_NAME + '" is running.')
+    .setMimeType(ContentService.MimeType.TEXT);
+}
+
 function doPost(e) {
   try {
+    if (!e || !e.postData || !e.postData.contents) {
+      return ContentService.createTextOutput('OK');
+    }
     const update = JSON.parse(e.postData.contents);
-    const msg = update.message;
+    const msg = update.message || update.edited_message;
     if (!msg || !msg.text) return ContentService.createTextOutput('OK');
 
     const chatId = msg.chat.id;
     const text = msg.text.trim();
-    const user = msg.from ? (msg.from.username ? '@' + msg.from.username : msg.from.first_name) : '';
+    const user = msg.from
+      ? (msg.from.username ? '@' + msg.from.username : (msg.from.first_name || ''))
+      : '';
 
     if (text === '/start') {
-      sendMessage(chatId, 'Привет! Отправь мне любой email, и я сохраню его в Google Таблицу на лист «Задача 2».');
+      sendMessage(
+        chatId,
+        'Привет! Отправь мне любой email, и я сохраню его в Google Таблицу на лист «Задача 2».'
+      );
       return ContentService.createTextOutput('OK');
     }
 
-    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-    if (!emailRegex.test(text)) {
-      sendMessage(chatId, 'Похоже, это не email. Пришли адрес в формате name@example.com');
+    // Находим email как при прямом вводе, так и внутри короткой фразы
+    const match = text.match(/[^\s@<>,;"']+@[^\s@<>,;"']+\.[^\s@<>,;"']+/);
+    if (!match) {
+      sendMessage(chatId, 'Не нашёл email в сообщении. Пришли адрес в формате name@example.com');
       return ContentService.createTextOutput('OK');
     }
+    const email = match[0];
 
     const ss = SpreadsheetApp.getActiveSpreadsheet();
     let sheet = ss.getSheetByName(SHEET_NAME);
     if (!sheet) {
       sheet = ss.insertSheet(SHEET_NAME);
+    }
+    if (sheet.getLastRow() === 0) {
       sheet.appendRow(['Дата и время', 'Email', 'От кого (Telegram)', 'Chat ID']);
     }
-    sheet.appendRow([new Date(), text, user, String(chatId)]);
-    sendMessage(chatId, 'Сохранил ' + text + ' в таблицу (лист «Задача 2»).');
+    sheet.appendRow([new Date(), email, user, String(chatId)]);
+    sendMessage(chatId, 'Сохранил ' + email + ' в таблицу (лист «Задача 2»).');
   } catch (err) {
     console.error(err);
   }
@@ -46,11 +64,23 @@ function sendMessage(chatId, text) {
   UrlFetchApp.fetch('https://api.telegram.org/bot' + BOT_TOKEN + '/sendMessage', {
     method: 'post',
     contentType: 'application/json',
-    payload: JSON.stringify({ chat_id: chatId, text: text })
+    payload: JSON.stringify({ chat_id: chatId, text: text }),
+    muteHttpExceptions: true
   });
 }
 
 function setWebhook() {
-  const res = UrlFetchApp.fetch('https://api.telegram.org/bot' + BOT_TOKEN + '/setWebhook?url=' + encodeURIComponent(WEB_APP_URL));
+  const res = UrlFetchApp.fetch(
+    'https://api.telegram.org/bot' + BOT_TOKEN + '/setWebhook?url=' + encodeURIComponent(WEB_APP_URL),
+    { muteHttpExceptions: true }
+  );
+  Logger.log(res.getContentText());
+}
+
+function getWebhookInfo() {
+  const res = UrlFetchApp.fetch(
+    'https://api.telegram.org/bot' + BOT_TOKEN + '/getWebhookInfo',
+    { muteHttpExceptions: true }
+  );
   Logger.log(res.getContentText());
 }
