@@ -2,7 +2,7 @@
 // 1. Вставьте свой токен от @BotFather в BOT_TOKEN.
 // 2. Разверните как Web App (Выполнять от имени: Я, У кого есть доступ: Все).
 // 3. Подставьте полученный Web App URL в WEB_APP_URL, сохраните и один раз запустите setWebhook().
-// Важно: в doPost используется return (без ContentService), чтобы Google отдавал прямой HTTP 200 вместо 302.
+// После правки кода обязательно: Deploy -> Manage deployments -> Edit -> Version: New version -> Deploy.
 
 const BOT_TOKEN = 'PASTE_TELEGRAM_BOT_TOKEN_HERE';
 const SHEET_NAME = 'Задача 2';
@@ -15,11 +15,24 @@ function doGet() {
 function doPost(e) {
   try {
     if (!e || !e.postData || !e.postData.contents) {
-      return;
+      return HtmlService.createHtmlOutput('OK');
     }
     const update = JSON.parse(e.postData.contents);
+
+    // Защита от повторной доставки одного и того же сообщения от Telegram
+    if (update.update_id !== undefined) {
+      const cache = CacheService.getScriptLock ? CacheService.getScriptCache() : null;
+      const key = 'tg_upd_' + update.update_id;
+      if (cache) {
+        if (cache.get(key)) {
+          return HtmlService.createHtmlOutput('OK');
+        }
+        cache.put(key, '1', 21600);
+      }
+    }
+
     const msg = update.message || update.edited_message;
-    if (!msg || !msg.text) return;
+    if (!msg || !msg.text) return HtmlService.createHtmlOutput('OK');
 
     const chatId = msg.chat.id;
     const text = msg.text.trim();
@@ -32,14 +45,14 @@ function doPost(e) {
         chatId,
         'Привет! Отправь мне любой email, и я сохраню его в Google Таблицу на лист «Задача 2».'
       );
-      return;
+      return HtmlService.createHtmlOutput('OK');
     }
 
     // Находим email как при прямом вводе, так и внутри короткой фразы (без хвостовой пунктуации)
     const match = text.match(/[A-Za-z0-9][A-Za-z0-9._%+-]*@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/);
     if (!match) {
       sendMessage(chatId, 'Не нашёл email в сообщении. Пришли адрес в формате name@example.com');
-      return;
+      return HtmlService.createHtmlOutput('OK');
     }
     const email = match[0];
     const safeUser = /^[=+\-@]/.test(user) ? "'" + user : user;
@@ -63,7 +76,7 @@ function doPost(e) {
   } catch (err) {
     console.error(err);
   }
-  return;
+  return HtmlService.createHtmlOutput('OK');
 }
 
 function sendMessage(chatId, text) {
